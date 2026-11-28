@@ -200,6 +200,8 @@ test('completion and unsaved edit protection',async({page})=>{
  await page.evaluate(()=>openGame(state.games.find(g=>!done(g)).id));
  await page.getByRole('button',{name:'Завершить игру',exact:true}).click();
  await page.locator('#finishHours').fill('12.5');
+ await page.locator('input[name="reviewRating"][value="8"]').check();
+ await page.getByText('Дата и платформа',{exact:true}).click();
  await page.locator('#finishPlatform').selectOption('steam');
  await page.locator('#finishDate').fill('2026-11-26');
  await page.getByRole('button',{name:'Сохранить завершение'}).click();
