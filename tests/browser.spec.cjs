@@ -247,7 +247,9 @@ test('audit: version, status labels and theme color',async({page})=>{
  expect(await page.evaluate(()=>badge({...state.games[0],progress:'not_started'}))).toContain('Не начата');
  await page.getByRole('button',{name:'Настройки'}).click();
  await page.getByRole('button',{name:'Светлая',exact:true}).click();
- await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#f2f2f7');
+ await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#f5f2ed');
+ await page.getByRole('button',{name:'Тёмная',exact:true}).click();
+ await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#101014');
 });
 
 test('horizontal swipe on game card navigates without opening it',async({page})=>{
