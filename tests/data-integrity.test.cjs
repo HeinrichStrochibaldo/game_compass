@@ -103,5 +103,5 @@ for(const fail of [false,true])test('reset preserves original data on failure '+
   assert.equal(reloads,fail?0:1);
   assert.equal(alerts.length,fail?1:0);
   if(fail)assert.equal(keys.get('gamecompass-v2'),original);
-  else assert.deepEqual(JSON.parse(keys.get('gamecompass-v2')),fixture());
+  else assert.deepEqual(JSON.parse(keys.get('gamecompass-v2')),boot().migrateData(fixture()));
 });
