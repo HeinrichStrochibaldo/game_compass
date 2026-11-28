@@ -664,6 +664,11 @@ const PLATFORMS=['unknown','steam','playstation','other'];
 const THEMES=['auto','light','dark'];
 const CATALOG_LAYOUTS=['list','grid'];
 const PROGRESS=['unknown','not_started','in_progress','completed'];
+const REVIEW_GOOD=['Сюжет','Атмосфера','Геймплей','Графика','Музыка','Персонажи','Боёвка','Исследование','Финал','Реиграбельность','Оптимизация'];
+const REVIEW_BAD=['Скучный сюжет','Однообразие','Затянутость','Гринд','Слабый финал','Баги','Оптимизация','Управление','Сложность','Пустой мир'];
+const REVIEW_VERDICTS=['Личная коллекция шедевров','Стоит рекомендовать','Приятное воспоминание','На один раз','Не оправдала ожиданий','Забыть навсегда'];
+function reviewVerdict(r){return r>=9?REVIEW_VERDICTS[0]:r===8?REVIEW_VERDICTS[1]:r===7?REVIEW_VERDICTS[2]:r>=5?REVIEW_VERDICTS[3]:r>=3?REVIEW_VERDICTS[4]:REVIEW_VERDICTS[5]}
+function reviewLabels(r,good,bad){return [r>=8&&good.includes('Реиграбельность')?'Перепройти':'',r>=8?'Посоветовать друзьям':'',r>=7&&good.includes('Сюжет')?'Ради истории':'',r>=7&&good.includes('Атмосфера')?'Ради атмосферы':'',r>=7&&bad.includes('Оптимизация')?'Вернуться на новом ПК':'',r>=7&&good.includes('Графика')?'Перепройти на OLED':'',r>=7&&bad.length>=3?'С оговорками':''].filter(Boolean)}
 function legacyGame(g){
   if(!g||typeof g!=='object'||typeof g.status!=='string'||!Object.hasOwn(STATUS,g.status))throw new Error('Некорректное поле: status');
   const {status,...rest}=g;
@@ -709,6 +714,8 @@ function validateData(v){
     if(g.parentId!==null&&g.kind!=='dlc')fail('parentId');
     if(g.actualHours!==undefined&&g.actualHours!==null&&(!Number.isFinite(g.actualHours)||g.actualHours<0))fail('actualHours');
     if(g.platform!==undefined&&!PLATFORMS.includes(g.platform))fail('platform');
+    if(g.startedDate!==undefined&&g.startedDate!==null&&(typeof g.startedDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(g.startedDate)||!Number.isFinite(Date.parse(g.startedDate))||new Date(g.startedDate).toISOString().slice(0,10)!==g.startedDate))fail('startedDate');
+    if(g.review!==undefined&&g.review!==null){const r=g.review;if(!r||!Number.isInteger(r.rating)||r.rating<1||r.rating>10||!REVIEW_VERDICTS.includes(r.verdict))fail('review');for(const [tags,allowed] of [[r.good,REVIEW_GOOD],[r.bad,REVIEW_BAD]])if(!Array.isArray(tags)||!tags.every(t=>allowed.includes(t))||new Set(tags).size!==tags.length)fail('review tags')}
     return {...g,note:g.note??'',actualHours:g.actualHours??null,platform:g.platform??'unknown'};
   });
   const byId=new Map(games.map(g=>[g.id,g]));
