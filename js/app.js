@@ -55,7 +55,7 @@ function recommend(another=false){
  if(!another||signature!==pickerSignature)pickerSeen.clear();
  pickerSignature=signature;
  const g=items.find(x=>!pickerSeen.has(x.id));
- if(!g){$('pickerResult').innerHTML=items.length?'<div class="empty">Все подходящие варианты просмотрены.</div><button class="btn" onclick="recommend()">Начать заново</button>':'<div class="empty">Нет подходящих игр. Измени фильтры.</div>';return}
+ if(!g){$('pickerResult').innerHTML=items.length?'<div class="empty">Все подходящие варианты просмотрены.</div><button class="btn" onclick="recommend()">Начать заново</button>':'<div class="empty">Нет подходящих игр в рамках выбранного времени. Увеличь бюджет или измени фильтры.</div>';return}
  pickerSeen.add(g.id);
  $('pickerResult').innerHTML='<div class="divider"></div><h3>Твой следующий вариант</h3><p class="hint">Вариант '+pickerSeen.size+' из '+items.length+'</p>'+gameCard(g)+(pickerSeen.size<items.length?'<button class="btn" onclick="recommend(true)">Другой вариант</button>':'<p class="hint">Все подходящие варианты просмотрены.</p><button class="btn" onclick="recommend()">Начать заново</button>');
 }
