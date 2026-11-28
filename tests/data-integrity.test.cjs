@@ -105,3 +105,15 @@ for(const fail of [false,true])test('reset preserves original data on failure '+
   if(fail)assert.equal(keys.get('gamecompass-v2'),original);
   else assert.deepEqual(JSON.parse(keys.get('gamecompass-v2')),boot().migrateData(fixture()));
 });
+
+
+test('picker strictly combines moods and excludes unknown duration',()=>{
+ const R=new Function(script.slice(script.indexOf('const Recommendation='),script.indexOf('function save()'))+';return Recommendation')();
+ const g={genre:'adventure',hours:6,name:'Example',screen:'monitor'};
+ const context={games:[g],moods:['Сюжет','На один вечер']};
+ assert.equal(R.matchesMood(g,context),true);
+ assert.equal(R.matchesMood({...g,hours:20},context),false);
+ assert.equal(R.matchesMood({...g,hours:0},context),false);
+ assert.equal(R.matchesMood({...g,genre:'shooter'},context),false);
+ assert.equal(R.matchesMood(g,{...context,moods:[]}),true);
+});
