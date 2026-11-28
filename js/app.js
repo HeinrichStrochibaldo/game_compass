@@ -46,16 +46,19 @@ function renderMoods(){$('moodTags').innerHTML=MOODS.map(m=>`<button class="chip
 function toggleMood(m){const moods=state.moods.includes(m)?state.moods.filter(x=>x!==m):state.moods.length<5?[...state.moods,m]:state.moods;if(moods!==state.moods&&updateSettings({moods}))renderMoods()}
 function pool(){const duration=$('pickerDuration').value;return state.games.filter(g=>(duration==='all'||h(g)>0&&(duration==='evening'&&h(g)<=4||duration==='weekend'&&h(g)<=12||duration==='long'&&h(g)>12))&&(!$('ownedOnly').checked||owned(g))&&(!$('unplayedOnly').checked||!done(g))&&($('allowFuture').checked||!['oled','pc3'].includes(g.screen)))}
 let pickerSeen=new Set();
+let pickerSignature='';
+function matchingPool(){return pool().filter(g=>Recommendation.matchesMood(g,state))}
 function recommend(another=false){
- if(!another)pickerSeen.clear();
- const items=pool().sort((a,b)=>moodScore(b)-moodScore(a));
- let g=items.find(x=>!pickerSeen.has(x.id));
- if(!g&&items.length){pickerSeen.clear();g=items[0]}
- if(!g){$('pickerResult').innerHTML='<div class="empty">Нет подходящих игр. Измени фильтры.</div>';return}
+ const items=matchingPool().sort((a,b)=>moodScore(b)-moodScore(a));
+ const signature=JSON.stringify([state.moods,state.mode,$('pickerDuration').value,$('ownedOnly').checked,$('unplayedOnly').checked,$('allowFuture').checked,items.map(g=>g.id)]);
+ if(!another||signature!==pickerSignature)pickerSeen.clear();
+ pickerSignature=signature;
+ const g=items.find(x=>!pickerSeen.has(x.id));
+ if(!g){$('pickerResult').innerHTML=items.length?'<div class="empty">Все подходящие варианты просмотрены.</div><button class="btn" onclick="recommend()">Начать заново</button>':'<div class="empty">Нет подходящих игр. Измени фильтры.</div>';return}
  pickerSeen.add(g.id);
- $('pickerResult').innerHTML='<div class="divider"></div><h3>Твой следующий вариант</h3>'+gameCard(g)+(items.length>1?'<button class="btn" onclick="recommend(true)">Другой вариант</button>':'');
+ $('pickerResult').innerHTML='<div class="divider"></div><h3>Твой следующий вариант</h3><p class="hint">Вариант '+pickerSeen.size+' из '+items.length+'</p>'+gameCard(g)+(pickerSeen.size<items.length?'<button class="btn" onclick="recommend(true)">Другой вариант</button>':'<p class="hint">Все подходящие варианты просмотрены.</p><button class="btn" onclick="recommend()">Начать заново</button>');
 }
-function randomize(fromHome=false){let items=fromHome?recList().filter(x=>!['oled','pc3'].includes(x.g.screen)).map(x=>x.g):pool();if(!items.length){alert('Нет подходящих игр. Измени фильтры.');return}let bytes=new Uint32Array(1);crypto.getRandomValues(bytes);let g=items[bytes[0]%items.length];if(fromHome){openGame(g.id)}else $('pickerResult').innerHTML='<div class="divider"></div><div class="eyebrow">🎲 Случайный выбор</div>'+gameCard(g)}
+function randomize(fromHome=false){let items=fromHome?recList().filter(x=>!['oled','pc3'].includes(x.g.screen)).map(x=>x.g):matchingPool();if(!items.length){alert('Нет подходящих игр. Измени фильтры.');return}let bytes=new Uint32Array(1);crypto.getRandomValues(bytes);let g=items[bytes[0]%items.length];if(fromHome){openGame(g.id)}else $('pickerResult').innerHTML='<div class="divider"></div><div class="eyebrow">🎲 Случайный выбор</div>'+gameCard(g)}
 let draftSnapshot=null;
 function draftValues(){return JSON.stringify([...$('overlay').querySelectorAll('input,select,textarea')].map(el=>el.value))}
 function watchDraft(){draftSnapshot=draftValues()}
