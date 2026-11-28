@@ -83,3 +83,25 @@ test('series rank independent of catalog order',()=>{const a=game({series:'S',pr
 
 test('completion metadata persists and clears',()=>{const fields={editStatus:'2025',editOwned:'yes',editHours:'12.5',editPlatform:'steam'};const a=boot(null,{fields});a.saveGame(1);assert.equal(a.writes(),1);assert.equal(a.get().games[0].actualHours,12.5);assert.equal(a.get().games[0].platform,'steam');const b=boot(a.stored(),{fields:{...fields,editHours:''}});b.saveGame(1);assert.equal(b.writes(),1);assert.equal(b.get().games[0].actualHours,null)});
 test('invalid completion hours preserve state',()=>{const a=boot(null,{fields:{editStatus:'2025',editOwned:'yes',editHours:'-1',editPlatform:'steam'}});const before=a.get();a.saveGame(1);assert.equal(a.get(),before);assert.equal(a.writes(),0);assert.equal(a.alerts.length,1)});
+
+
+test('rollback availability tolerates denied storage',()=>{
+  const source=script.match(/function hasRollback\(\)\{[^\n]+/)[0];
+  const check=storage=>new Function('localStorage','ROLLBACK_KEY',source+';return hasRollback()')(storage,'snapshot');
+  assert.equal(check({getItem(){throw Error('denied')}}),false);
+  assert.equal(check({getItem(){return 'original'}}),true);
+  assert.equal(check({getItem(){return null}}),false);
+});
+for(const fail of [false,true])test('reset preserves original data on failure '+fail,()=>{
+  const original=JSON.stringify(fixture()), keys=new Map([['gamecompass-v2',original],['gamecompass-v1','legacy']]);
+  let reloads=0,alerts=[];
+  const storage={getItem:k=>keys.get(k)??null,setItem(k,v){if(fail&&k==='gamecompass-v2')throw Error('quota');keys.set(k,v)}};
+  const reset=script.match(/function resetData\(\)\{[^\n]+/)[0];
+  new Function('localStorage','alert','confirm','$','location',core+reset+';resetData()')(storage,x=>alerts.push(x),()=>true,()=>({checked:true}),{reload(){reloads++}});
+  assert.equal(keys.get('gamecompass-v1'),'legacy');
+  assert.equal(keys.get('gamecompass-before-0.5.1'),original);
+  assert.equal(reloads,fail?0:1);
+  assert.equal(alerts.length,fail?1:0);
+  if(fail)assert.equal(keys.get('gamecompass-v2'),original);
+  else assert.deepEqual(JSON.parse(keys.get('gamecompass-v2')),fixture());
+});
