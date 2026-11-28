@@ -14,7 +14,7 @@ function boot(raw=null,{readError=false,writeError=false,accept=true,fields={}}=
   let stored=raw,writes=0,alerts=[],renders=0;
   const storage={getItem(){if(readError)throw Error('read');return stored},setItem(k,v){if(writeError)throw Error('quota');stored=v;writes++}};
   const app=new Function('localStorage','alert','confirm','closeModal','renderAll','$','renderTimeMode','renderHome','renderCatalog','renderMoods',core+save+importer+editor+mood+'return {migrateData,mergeCatalog,save,importJSON,saveGame,setMode,setQuick,toggleMood,firstMood:MOODS[0],get:()=>state,blocked:()=>storageBlocked}')(
-    storage,x=>alerts.push(x),()=>accept,()=>{},()=>renders++,id=>({value:fields[id]??''}),...Array(4).fill(()=>renders++));
+    storage,x=>alerts.push(x),()=>accept,()=>{},()=>renders++,id=>({value:fields[id]??(id==='editPlatform'?'unknown':''),validity:{valid:id!=='editHours'||fields[id]===undefined||fields[id]===''||(Number.isFinite(Number(fields[id]))&&Number(fields[id])>=0)}}),...Array(4).fill(()=>renders++));
   return {...app,stored:()=>stored,writes:()=>writes,alerts,renders:()=>renders};
 }
 const fixture=()=>JSON.parse(JSON.stringify(boot().get()));
@@ -80,3 +80,6 @@ test('invalid import preserves existing saved data',async()=>{const raw=JSON.str
 
 test('excluded mood score is finite with or without moods',()=>{for(const g of [game({owned:'no'}),game({progress:'completed'})])for(const moods of [[],['Хочу экшен']])assert.equal(R.moodScore(g,context([g],{moods})),-999)});
 test('series rank independent of catalog order',()=>{const a=game({series:'S',progress:'completed'}),b=game({id:2,series:'S'}),c=game({id:3,series:'S'});assert.deepEqual(R.rank(c,context([a,b,c])),R.rank(c,context([b,a,c])))});
+
+test('completion metadata persists and clears',()=>{const fields={editStatus:'2025',editOwned:'yes',editHours:'12.5',editPlatform:'steam'};const a=boot(null,{fields});a.saveGame(1);assert.equal(a.writes(),1);assert.equal(a.get().games[0].actualHours,12.5);assert.equal(a.get().games[0].platform,'steam');const b=boot(a.stored(),{fields:{...fields,editHours:''}});b.saveGame(1);assert.equal(b.writes(),1);assert.equal(b.get().games[0].actualHours,null)});
+test('invalid completion hours preserve state',()=>{const a=boot(null,{fields:{editStatus:'2025',editOwned:'yes',editHours:'-1',editPlatform:'steam'}});const before=a.get();a.saveGame(1);assert.equal(a.get(),before);assert.equal(a.writes(),0);assert.equal(a.alerts.length,1)});
