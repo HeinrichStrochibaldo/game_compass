@@ -60,7 +60,7 @@ function recommend(another=false){
 }
 function randomize(fromHome=false){let items=fromHome?recList().filter(x=>!['oled','pc3'].includes(x.g.screen)).map(x=>x.g):matchingPool();if(!items.length){alert('Нет подходящих игр. Измени фильтры.');return}let bytes=new Uint32Array(1);crypto.getRandomValues(bytes);let g=items[bytes[0]%items.length];if(fromHome){openGame(g.id)}else $('pickerResult').innerHTML='<div class="divider"></div><div class="eyebrow">🎲 Случайный выбор</div>'+gameCard(g)}
 let draftSnapshot=null;
-function draftValues(){return JSON.stringify([...$('overlay').querySelectorAll('input,select,textarea')].map(el=>el.value))}
+function draftValues(){return JSON.stringify([...$('overlay').querySelectorAll('input,select,textarea')].map(el=>[el.value,el.checked]))}
 function watchDraft(){draftSnapshot=draftValues()}
 function estimateCards(g){return `<div class="grid3"><div class="stat"><strong>${g.hours?Math.round(g.hours*.65):"?"}</strong><span>Сюжет · ч</span></div><div class="stat"><strong>${g.hours||"?"}</strong><span>С допами · ч</span></div><div class="stat"><strong>${g.hours?Math.round(g.hours*1.8):"?"}</strong><span>100% · ч</span></div></div>`}
 function openGame(id){
