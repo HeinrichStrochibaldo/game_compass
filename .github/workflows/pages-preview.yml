@@ -1,0 +1,65 @@
+name: Publish stable and preview
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Data integrity"]
+    types: [completed]
+    branches: [main, dev/v0.5.1]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: stable
+      - uses: actions/checkout@v4
+        with:
+          ref: dev/v0.5.1
+          path: preview
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate both versions
+        run: |
+          (cd stable && node --test tests/data-integrity.test.cjs)
+          (cd preview && node --test tests/data-integrity.test.cjs)
+      - name: Assemble isolated sites
+        run: |
+          mkdir -p site/preview
+          cp -r stable/index.html stable/assets stable/js site/
+          cp -r preview/index.html preview/assets preview/js site/preview/
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('site/preview/js/storage.js')
+          s = p.read_text()
+          for key in ('gamecompass-v2', 'gamecompass-v1', 'gamecompass-before-0.5.1'):
+              assert key in s
+              s = s.replace(key, 'preview-' + key)
+          p.write_text(s)
+          p = Path('site/preview/index.html')
+          s = p.read_text()
+          assert '<body>' in s
+          p.write_text(s.replace('<body>', '<body><div style="background:#854d0e;color:white;text-align:center;padding:8px;font: bold 14px system-ui">PREVIEW · Тестовая версия · отдельные сохранения</div>', 1))
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
