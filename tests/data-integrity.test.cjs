@@ -117,3 +117,21 @@ test('picker strictly combines moods and excludes unknown duration',()=>{
  assert.equal(R.matchesMood({...g,genre:'shooter'},context),false);
  assert.equal(R.matchesMood(g,{...context,moods:[]}),true);
 });
+
+test('stale tab cannot overwrite a newer save',()=>{
+ const keys=new Map();
+ const original=JSON.stringify(fixture());
+ keys.set('gamecompass-v2',original);
+ const shared={getItem:k=>keys.get(k)??null,setItem:(k,v)=>keys.set(k,v)};
+ const setup=new Function('localStorage','alert',core+'return {write: persist,get:()=>state}');
+ const tab1=setup(shared,()=>{});
+ const tab2=setup(shared,()=>{});
+ tab1.write({...tab1.get(),theme:'dark'});
+ const current=keys.get('gamecompass-v2');
+ assert.throws(()=>tab2.write({...tab2.get(),mode:'story'}),/другой вкладке/);
+ assert.equal(keys.get('gamecompass-v2'),current);
+});
+test('current duration is used for catalog and quick filters',()=>{
+ assert.equal(R.h(game({hours:0}),context([],{mode:'story'})),0);
+ assert.equal(R.h(game({hours:10}),context([],{mode:'all'})),18);
+});
