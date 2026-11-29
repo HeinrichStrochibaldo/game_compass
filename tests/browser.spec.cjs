@@ -42,7 +42,7 @@ test('startup and navigation',async({page})=>{
   await expect(page.locator('#stats .stat strong').first()).toHaveText('50');
   await expect(page.locator('#stats')).toBeHidden();
   await expect(page.locator('#next .big')).not.toBeEmpty();
-  for(const [name,id] of [['Каталог','catalog'],['История','history'],['Подбор','picker'],['Главная','home']]){
+  for(const [name,id] of [['Каталог','catalog'],['История','history'],['Подбор','picker'],['Профиль','home']]){
     await page.locator('nav').getByRole('button',{name}).click();
     await expect(page.locator('#'+id)).toBeVisible();
   }
@@ -160,7 +160,7 @@ test('appearance controls persist and follow system color scheme',async({page})=
 });
 
 test('independent screens and top navigation',async({page})=>{
-  for(const [name,id] of [['Каталог','catalog'],['История','history'],['Подбор','picker'],['Главная','home']]){
+  for(const [name,id] of [['Каталог','catalog'],['История','history'],['Подбор','picker'],['Профиль','home']]){
     const button=page.locator('nav').getByRole('button',{name});
     await button.click();
     await expect(button).toHaveAttribute('aria-current','page');
@@ -290,4 +290,11 @@ test('edit completion metadata and preserve unknown hours',async({page})=>{
  await page.locator('#editHours').fill('');
  await page.getByRole('button',{name:'Сохранить',exact:true}).click();
  expect(await page.evaluate(()=>state.games[0].actualHours)).toBeNull();
+});
+
+test('profile displays real review statistics',async({page})=>{
+ await expect(page.locator('#profileOverview')).toContainText('Мой игровой профиль');
+ await page.evaluate(()=>{const candidate=migrateData({...state,games:state.games.map((g,i)=>i===0?{...g,progress:'completed',historyGroup:'2026',review:{rating:10,verdict:REVIEW_VERDICTS[0],good:['Сюжет'],bad:[]}}:g)});persist(candidate);state=candidate;renderAll()});
+ await expect(page.locator('#profileOverview')).toContainText('10/10');
+ await expect(page.locator('#profileDetails')).toContainText('Личная коллекция шедевров · 1');
 });
