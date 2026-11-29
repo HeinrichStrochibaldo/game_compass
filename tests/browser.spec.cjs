@@ -269,6 +269,7 @@ test('rollback snapshot preserves exact prior bytes across writes',async({page})
  localStorage.removeItem(ROLLBACK_KEY);
  const original=JSON.stringify(state,null,2);
  localStorage.setItem(STORAGE_KEY,original);
+ loadSaved();
  persist({...state,theme:'dark'});
  persist({...state,theme:'light'});
  return {same:localStorage.getItem(ROLLBACK_KEY)===original,current:JSON.parse(localStorage.getItem(STORAGE_KEY)).theme};
