@@ -14,7 +14,7 @@ function boot(raw=null,{readError=false,writeError=false,accept=true,fields={}}=
   let stored=raw,writes=0,alerts=[],renders=0;
   const storage={getItem(){if(readError)throw Error('read');return stored},setItem(k,v){if(writeError)throw Error('quota');stored=v;writes++}};
   const app=new Function('localStorage','alert','confirm','closeModal','renderAll','$','renderTimeMode','renderHome','renderCatalog','renderMoods',core+save+importer+editor+mood+'return {migrateData,mergeCatalog,save,importJSON,saveGame,setMode,setQuick,toggleMood,firstMood:MOODS[0],get:()=>state,blocked:()=>storageBlocked}')(
-    storage,x=>alerts.push(x),()=>accept,()=>{},()=>renders++,id=>({value:fields[id]??''}),...Array(4).fill(()=>renders++));
+    storage,x=>alerts.push(x),()=>accept,()=>{},()=>renders++,id=>({value:fields[id]??(id==='editPlatform'?'unknown':''),validity:{valid:id!=='editHours'||fields[id]===undefined||fields[id]===''||(Number.isFinite(Number(fields[id]))&&Number(fields[id])>=0)}}),...Array(4).fill(()=>renders++));
   return {...app,stored:()=>stored,writes:()=>writes,alerts,renders:()=>renders};
 }
 const fixture=()=>JSON.parse(JSON.stringify(boot().get()));
@@ -33,7 +33,7 @@ for(const scenario of ['valid','invalid','cancel','quota','malformed','recovery'
 for(const [field,value] of [['progress',2025],['genre',['action']],['screen',['tv']]])test('strict enum '+field,()=>{const a=boot(),v=fixture();v.games[0][field]=value;assert.throws(()=>a.migrateData(v))});
 for(const scenario of ['valid','invalid','quota'])test('atomic card '+scenario,()=>{const a=boot(null,{writeError:scenario==='quota',fields:{editStatus:'2025',editOwned:'yes',editDate:'',editOrder:scenario==='invalid'?'0':'2',editNote:'edited'}});const before=a.get();a.saveGame(1);if(scenario==='valid'){assert.equal(a.get().games[0].note,'edited');assert.equal(a.writes(),1);assert.equal(a.renders(),1)}else{assert.equal(a.get(),before);assert.equal(a.writes(),0);assert.equal(a.renders(),0)}});
 test('partial import merges before persistence',async()=>{const a=boot(),v=fixture();v.games.pop();await a.importJSON({target:{value:'file',files:[{text:async()=>JSON.stringify(v)}]}});assert.equal(a.get().games.length,50);assert.equal(boot(a.stored()).get().games.length,50)});
-test('renderAll refreshes time mode',()=>{assert.equal(script.includes('function renderAll(){renderTimeMode();'),true)});
+test('renderAll refreshes theme and all interface sections',()=>{const source=script.slice(script.indexOf('function renderAll(){'),script.indexOf("$('genreFilter').innerHTML+="));const names=['applyTheme','renderTimeMode','renderHome','renderCatalog','renderHistory','renderMoods','updateBudget'];const calls=[];new Function(...names,source+';renderAll();')(...names.map(name=>()=>calls.push(name)));assert.deepEqual(calls.slice().sort(),names.slice().sort())});
 
 for(const field of ['mode','quick','moods'])for(const fail of [false,true])test('atomic settings '+field+' '+(fail?'quota':'valid'),()=>{const a=boot(null,{writeError:fail}),before=a.get(),value=field==='mode'?'story':field==='quick'?'short':[a.firstMood];if(field==='mode')a.setMode(value);else if(field==='quick')a.setQuick(value);else a.toggleMood(a.firstMood);if(fail){assert.equal(a.get(),before);assert.equal(a.writes(),0);assert.equal(a.renders(),0);assert.equal(a.alerts.length,1)}else{assert.deepEqual(a.get()[field],value);assert.deepEqual(boot(a.stored()).get()[field],value);assert.equal(a.writes(),1);assert.equal(a.renders(),field==='mode'?3:1)}});
 
@@ -80,3 +80,58 @@ test('invalid import preserves existing saved data',async()=>{const raw=JSON.str
 
 test('excluded mood score is finite with or without moods',()=>{for(const g of [game({owned:'no'}),game({progress:'completed'})])for(const moods of [[],['Хочу экшен']])assert.equal(R.moodScore(g,context([g],{moods})),-999)});
 test('series rank independent of catalog order',()=>{const a=game({series:'S',progress:'completed'}),b=game({id:2,series:'S'}),c=game({id:3,series:'S'});assert.deepEqual(R.rank(c,context([a,b,c])),R.rank(c,context([b,a,c])))});
+
+test('completion metadata persists and clears',()=>{const fields={editStatus:'2025',editOwned:'yes',editHours:'12.5',editPlatform:'steam'};const a=boot(null,{fields});a.saveGame(1);assert.equal(a.writes(),1);assert.equal(a.get().games[0].actualHours,12.5);assert.equal(a.get().games[0].platform,'steam');const b=boot(a.stored(),{fields:{...fields,editHours:''}});b.saveGame(1);assert.equal(b.writes(),1);assert.equal(b.get().games[0].actualHours,null)});
+test('invalid completion hours preserve state',()=>{const a=boot(null,{fields:{editStatus:'2025',editOwned:'yes',editHours:'-1',editPlatform:'steam'}});const before=a.get();a.saveGame(1);assert.equal(a.get(),before);assert.equal(a.writes(),0);assert.equal(a.alerts.length,1)});
+
+
+test('rollback availability tolerates denied storage',()=>{
+  const source=script.match(/function hasRollback\(\)\{[^\n]+/)[0];
+  const check=storage=>new Function('localStorage','ROLLBACK_KEY',source+';return hasRollback()')(storage,'snapshot');
+  assert.equal(check({getItem(){throw Error('denied')}}),false);
+  assert.equal(check({getItem(){return 'original'}}),true);
+  assert.equal(check({getItem(){return null}}),false);
+});
+for(const fail of [false,true])test('reset preserves original data on failure '+fail,()=>{
+  const original=JSON.stringify(fixture()), keys=new Map([['gamecompass-v2',original],['gamecompass-v1','legacy']]);
+  let reloads=0,alerts=[];
+  const storage={getItem:k=>keys.get(k)??null,setItem(k,v){if(fail&&k==='gamecompass-v2')throw Error('quota');keys.set(k,v)}};
+  const reset=script.match(/function resetData\(\)\{[^\n]+/)[0];
+  new Function('localStorage','alert','confirm','$','location',core+reset+';resetData()')(storage,x=>alerts.push(x),()=>true,()=>({checked:true}),{reload(){reloads++}});
+  assert.equal(keys.get('gamecompass-v1'),'legacy');
+  assert.equal(keys.get('gamecompass-before-0.5.1'),original);
+  assert.equal(reloads,fail?0:1);
+  assert.equal(alerts.length,fail?1:0);
+  if(fail)assert.equal(keys.get('gamecompass-v2'),original);
+  else assert.deepEqual(JSON.parse(keys.get('gamecompass-v2')),boot().migrateData(fixture()));
+});
+
+
+test('picker strictly combines moods and excludes unknown duration',()=>{
+ const R=new Function(script.slice(script.indexOf('const Recommendation='),script.indexOf('function save()'))+';return Recommendation')();
+ const g={genre:'adventure',hours:6,name:'Example',screen:'monitor'};
+ const context={games:[g],moods:['Сюжет','На один вечер']};
+ assert.equal(R.matchesMood(g,context),true);
+ assert.equal(R.matchesMood({...g,hours:20},context),false);
+ assert.equal(R.matchesMood({...g,hours:0},context),false);
+ assert.equal(R.matchesMood({...g,genre:'shooter'},context),false);
+ assert.equal(R.matchesMood(g,{...context,moods:[]}),true);
+});
+
+test('stale tab cannot overwrite a newer save',()=>{
+ const keys=new Map();
+ const original=JSON.stringify(fixture());
+ keys.set('gamecompass-v2',original);
+ const shared={getItem:k=>keys.get(k)??null,setItem:(k,v)=>keys.set(k,v)};
+ const setup=new Function('localStorage','alert',core+'return {write: persist,get:()=>state}');
+ const tab1=setup(shared,()=>{});
+ const tab2=setup(shared,()=>{});
+ tab1.write({...tab1.get(),theme:'dark'});
+ const current=keys.get('gamecompass-v2');
+ assert.throws(()=>tab2.write({...tab2.get(),mode:'story'}),/другой вкладке/);
+ assert.equal(keys.get('gamecompass-v2'),current);
+});
+test('current duration is used for catalog and quick filters',()=>{
+ assert.equal(R.h(game({hours:0}),context([],{mode:'story'})),0);
+ assert.equal(R.h(game({hours:10}),context([],{mode:'all'})),18);
+});
